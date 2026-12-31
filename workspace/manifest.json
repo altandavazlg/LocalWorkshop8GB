@@ -1,0 +1,551 @@
+{
+  "schema_version": 1,
+  "app": {
+    "name": "Local AI Workshop",
+    "version": "1.1.0",
+    "github_repo": "altandavazlg/LocalWorkshop8GB",
+    "planned_github_repo": "LocalWorkshop8GB",
+    "github_branch": "main",
+    "manifest_path": "workspace/manifest.json",
+    "min_vram_gb": 8,
+    "min_ram_gb": 32,
+    "core_size_gb": 50.9,
+    "setup_file": "LocalWorkshop8GB-Setup.exe"
+  },
+  "runtime": {
+    "python_version": "3.12",
+    "ollama_min_version": "0.40.25",
+    "ollama_env": {
+      "OLLAMA_HOST": "127.0.0.1:11435",
+      "OLLAMA_NO_CLOUD": "1",
+      "OLLAMA_NUM_PARALLEL": "1",
+      "OLLAMA_MAX_LOADED_MODELS": "1",
+      "OLLAMA_FLASH_ATTENTION": "1",
+      "OLLAMA_KV_CACHE_TYPE": "q8_0"
+    },
+    "comfyui": {
+      "version": "0.50.0",
+      "url": "https://github.com/Comfy-Org/ComfyUI/releases/download/v0.50.0/ComfyUI_windows_portable_nvidia.7z",
+      "sha256": "ee186ed7678eba4ce4afde6c1d4c0ff8eff708043fa7bf926c2bdb28e7b59f1d",
+      "download_gb": 2.0,
+      "size_gb": 4.6
+    },
+    "ollama": {
+      "version": "0.40.25",
+      "url": "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-windows-amd64.zip",
+      "sha256": "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1",
+      "download_gb": 1.8
+    },
+    "uv": {
+      "version": "0.14.0",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+      "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+    }
+  },
+  "roles": {
+    "main": "qwen3.5-text:9b",
+    "critic": "gemma4:e4b",
+    "closer": "qwen3.5-text:9b",
+    "brief_reader": "gemma4:e4b",
+    "scan_reader": "qwen3.5:9b",
+    "image": "flux2-klein-4b",
+    "video": "wan21-1.3b",
+    "helper": "qwen3.5:4b"
+  },
+  "models": [
+    {
+      "id": "qwen3.5-text:9b",
+      "name": "Qwen3.5 9B",
+      "family": "qwen",
+      "variant": "standard",
+      "role": "main text model",
+      "maker": "Qwen",
+      "license": "Apache 2.0",
+      "base": "Qwen/Qwen3.5-9B",
+      "weights": "02d45dc1cf45",
+      "text_model": "qwen3.5-text:9b",
+      "vision_model": "qwen3.5:9b",
+      "vision_role": "reads scans and pictures",
+      "label": "measured",
+      "good_for": "Main model for writing, code and reading scans",
+      "speed_32k": 58.2,
+      "speed_64k": 27.6,
+      "tasks": "18 of 20",
+      "reads_documents": true,
+      "optional": false,
+      "default_install": true,
+      "default_in_discussion": true,
+      "profile": {
+        "think": false,
+        "max_think": null,
+        "ctx": 32768,
+        "max_ctx": 65536,
+        "vision_ctx": 8192,
+        "vision_max_ctx": 32768
+      },
+      "source": {
+        "type": "ollama_split_text",
+        "ollama_pull": "qwen3.5:9b",
+        "note": "Pull qwen3.5:9b, then create qwen3.5-text:9b by removing the second FROM line (image projector) so text turns stay 100% on GPU (M13)."
+      },
+      "download_gb": 6.6,
+      "chat_format": "chatml"
+    },
+    {
+      "id": "gemma4:e4b",
+      "name": "Gemma 4 E4B",
+      "family": "gemma",
+      "variant": "standard",
+      "role": "critic, reads PDF text",
+      "maker": "Google",
+      "license": "Apache 2.0",
+      "base": "google/gemma-4-E4B-it",
+      "weights": "370c2879f176",
+      "text_model": "gemma4:e4b",
+      "vision_model": "gemma4:e4b",
+      "label": "measured",
+      "good_for": "Fastest. The critic in discussions",
+      "speed_32k": 106.5,
+      "speed_64k": 73.8,
+      "tasks": "17 of 20",
+      "reads_documents": true,
+      "optional": false,
+      "default_install": true,
+      "default_in_discussion": true,
+      "profile": {
+        "think": false,
+        "max_think": null,
+        "ctx": 32768,
+        "max_ctx": 65536
+      },
+      "source": {
+        "type": "ollama",
+        "ollama_pull": "gemma4:e4b"
+      },
+      "download_gb": 6.6,
+      "chat_format": null
+    },
+    {
+      "id": "deepseek-v4.1-flash-distill:9b",
+      "name": "DeepSeek V4.1-Flash distill 9B",
+      "family": "deepseek",
+      "variant": "standard",
+      "role": "discussion",
+      "maker": "Jackrong (community, not DeepSeek)",
+      "license": "Apache 2.0",
+      "base": "Qwen/Qwen3.5-9B",
+      "weights": "e03e985b82f5",
+      "mmproj_weights": "8f746ade6770",
+      "text_model": "deepseek-v4.1-flash-distill:9b",
+      "vision_model": "deepseek-v4.1-flash-distill-vision:9b",
+      "vision_role": "discussion with images",
+      "label": "measured",
+      "good_for": "Thinks before answering. Shares its base with Qwen3.5",
+      "speed_32k": 56.9,
+      "speed_64k": 29.7,
+      "tasks": "20 of 20",
+      "reads_documents": true,
+      "optional": false,
+      "default_install": true,
+      "default_in_discussion": true,
+      "profile": {
+        "think": null,
+        "max_think": 1500,
+        "ctx": 32768,
+        "max_ctx": 65536,
+        "vision_ctx": 8192,
+        "vision_max_ctx": 32768
+      },
+      "source": {
+        "type": "huggingface_gguf",
+        "repo": "Jackrong/DeepSeek-V4.1-Flash-1017-Distill-Qwen-9B-GGUF",
+        "revision": "df72389092c0ff317c65151f748827a293498d40",
+        "weights_file": "DeepSeek-V4.1-Flash-1017-Distill-Qwen-9B-Q4_K_M.gguf",
+        "weights_sha256": "e03e985b82f5954daa27d8c5aff5293f649e1af4c571497028a82b40a3ec914b",
+        "mmproj_file": "mmproj-F16.gguf",
+        "mmproj_sha256": "8f746ade6770b64614aa4070f414599c5900d1af8b32908824fed7c465af7750"
+      },
+      "download_gb": 6.7,
+      "chat_format": "chatml"
+    },
+    {
+      "id": "qwen3.5-text-abliterated:9b",
+      "name": "Qwen3.5 9B abliterated",
+      "family": "qwen",
+      "variant": "abliterated",
+      "role": "abliterated",
+      "maker": "huihui-ai (community)",
+      "license": "Apache 2.0",
+      "base": "Qwen/Qwen3.5-9B",
+      "weights": "ea1858ef4dc4",
+      "text_model": "qwen3.5-text-abliterated:9b",
+      "vision_model": "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M",
+      "vision_role": "abliterated vision",
+      "label": "speed measured",
+      "good_for": "Refusals removed",
+      "speed_32k": 57.9,
+      "reads_documents": false,
+      "optional": true,
+      "default_install": false,
+      "default_in_discussion": false,
+      "profile": {
+        "think": false,
+        "max_think": null,
+        "ctx": 32768,
+        "max_ctx": 32768,
+        "vision_ctx": 8192,
+        "vision_max_ctx": 32768
+      },
+      "source": {
+        "type": "ollama_split_text",
+        "ollama_pull": "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M"
+      },
+      "download_gb": 6.3,
+      "chat_format": "chatml"
+    },
+    {
+      "id": "hf.co/mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF:Q4_K_M",
+      "name": "Gemma 4 E4B abliterated",
+      "family": "gemma",
+      "variant": "abliterated",
+      "role": "abliterated",
+      "maker": "huihui-ai (community)",
+      "license": "Apache 2.0",
+      "base": "google/gemma-4-E4B-it",
+      "weights": "d793116ec11c",
+      "text_model": "hf.co/mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF:Q4_K_M",
+      "vision_model": "hf.co/mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF:Q4_K_M",
+      "label": "speed measured",
+      "good_for": "Refusals removed",
+      "speed_32k": 56.5,
+      "reads_documents": false,
+      "optional": true,
+      "default_install": false,
+      "default_in_discussion": false,
+      "profile": {
+        "think": false,
+        "max_think": null,
+        "ctx": 32768,
+        "max_ctx": 32768
+      },
+      "source": {
+        "type": "ollama",
+        "ollama_pull": "hf.co/mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF:Q4_K_M"
+      },
+      "download_gb": 5.9,
+      "chat_format": null
+    },
+    {
+      "id": "deepseek-v4.1-flash-distill-abliterated:9b",
+      "name": "DeepSeek V4.1-Flash distill abliterated",
+      "family": "deepseek",
+      "variant": "abliterated",
+      "role": "abliterated",
+      "maker": "mosesman (community)",
+      "license": "none stated",
+      "base": "Jackrong's V4.1-Flash distill",
+      "weights": "8dddae5919ca",
+      "text_model": "deepseek-v4.1-flash-distill-abliterated:9b",
+      "vision_model": null,
+      "label": "measured",
+      "good_for": "Refusals removed",
+      "speed_32k": 57.7,
+      "tasks": "19 of 20",
+      "reads_documents": false,
+      "optional": true,
+      "default_install": true,
+      "default_in_discussion": false,
+      "profile": {
+        "think": null,
+        "max_think": 1500,
+        "ctx": 32768,
+        "max_ctx": 32768
+      },
+      "source": {
+        "type": "huggingface_gguf",
+        "repo": "mradermacher/DeepSeek-V4.1-Flash-1017-Distill-Qwen-9B-Abliterated-GGUF",
+        "revision": "c6990e4d61dd7cbfe9f771c0d57d589c2a73caf1",
+        "weights_file": "DeepSeek-V4.1-Flash-1017-Distill-Qwen-9B-Abliterated.Q4_K_M.gguf",
+        "weights_sha256": "8dddae5919cab6ef6163987492f0cb2460bb71be89605058b96a1ecea5c3ba6a"
+      },
+      "download_gb": 5.8,
+      "chat_format": "chatml"
+    },
+    {
+      "id": "qwen3.5:4b",
+      "name": "Qwen3.5 4B",
+      "family": "qwen",
+      "variant": "standard",
+      "role": "helper",
+      "maker": "Qwen",
+      "license": "Apache 2.0",
+      "base": "Qwen/Qwen3.5-4B",
+      "weights": "a9d0a3e1d8c9",
+      "text_model": "qwen3.5:4b",
+      "vision_model": "qwen3.5:4b",
+      "label": "measured for small jobs",
+      "good_for": "Names chats, sums up discussions and improves prompts",
+      "tasks": "9 of 10",
+      "reads_documents": false,
+      "optional": true,
+      "default_install": true,
+      "default_in_discussion": false,
+      "profile": {
+        "think": false,
+        "max_think": null,
+        "ctx": 32768,
+        "max_ctx": 32768
+      },
+      "source": {
+        "type": "ollama",
+        "ollama_pull": "qwen3.5:4b"
+      },
+      "download_gb": 3.3,
+      "chat_format": "chatml"
+    }
+  ],
+  "media_models": [
+    {
+      "id": "flux2-klein-4b",
+      "kind": "image",
+      "name": "FLUX.2 Klein 4B",
+      "license": "Apache 2.0",
+      "repo": "Comfy-Org/Flux-2-Klein-4B",
+      "files": [
+        {
+          "path": "diffusion_models/flux-2-klein-4b.safetensors",
+          "sha256": "ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343",
+          "bytes": 7751105712
+        },
+        {
+          "path": "text_encoders/qwen_3_4b_fp4_flux2.safetensors",
+          "sha256": "3eab03a77adb0ee5304a4e677d5c10ac22f9049c1d7c894adca4f8bb39206ca8",
+          "bytes": 3848213998
+        },
+        {
+          "path": "vae/flux2-vae.safetensors",
+          "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+          "bytes": 336211292
+        }
+      ],
+      "revision": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+      "repo_folder": "split_files",
+      "download_gb": 11.9,
+      "good_for": "Pictures in a few seconds, and changing existing pictures",
+      "can_edit": true,
+      "workflow": "flux2-klein-4b.json",
+      "inputs": {
+        "prompt": [
+          [
+            "4",
+            "text"
+          ]
+        ],
+        "width": [
+          [
+            "6",
+            "width"
+          ],
+          [
+            "9",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "6",
+            "height"
+          ],
+          [
+            "9",
+            "height"
+          ]
+        ],
+        "steps": [
+          [
+            "9",
+            "steps"
+          ]
+        ],
+        "seed": [
+          [
+            "10",
+            "noise_seed"
+          ]
+        ]
+      },
+      "edit": {
+        "workflow": "flux2-klein-4b-edit.json",
+        "inputs": {
+          "prompt": [
+            [
+              "4",
+              "text"
+            ]
+          ],
+          "steps": [
+            [
+              "9",
+              "steps"
+            ]
+          ],
+          "seed": [
+            [
+              "10",
+              "noise_seed"
+            ]
+          ],
+          "source": [
+            [
+              "20",
+              "image"
+            ]
+          ]
+        }
+      },
+      "sizes": {
+        "landscape": [
+          1216,
+          832
+        ],
+        "portrait": [
+          832,
+          1216
+        ],
+        "square": [
+          1024,
+          1024
+        ],
+        "wide": [
+          1344,
+          768
+        ]
+      },
+      "steps": {
+        "standard": 4,
+        "choices": [
+          4,
+          6,
+          8
+        ]
+      },
+      "speed": {
+        "start": 3,
+        "rate": 1.0,
+        "power": 1
+      }
+    },
+    {
+      "id": "wan21-1.3b",
+      "kind": "video",
+      "name": "Wan 2.1 1.3B",
+      "license": "Apache 2.0",
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "files": [
+        {
+          "path": "diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+          "sha256": "be531024cd9018cb5b48c40cfbb6a6191645b1c792eb8bf4f8c1c6e10f924dc5",
+          "bytes": 2838303560
+        },
+        {
+          "path": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+          "bytes": 6735906897
+        },
+        {
+          "path": "vae/wan_2.1_vae.safetensors",
+          "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+          "bytes": 253815318
+        }
+      ],
+      "revision": "ddc3310a3aea914622253a6ef0f14b114ef62f3d",
+      "repo_folder": "split_files",
+      "download_gb": 9.8,
+      "good_for": "Short clips without sound",
+      "can_edit": false,
+      "workflow": "wan21-1.3b-480p.json",
+      "negative": "blurry, static, low quality, distorted, watermark, text",
+      "inputs": {
+        "prompt": [
+          [
+            "4",
+            "text"
+          ]
+        ],
+        "negative": [
+          [
+            "5",
+            "text"
+          ]
+        ],
+        "width": [
+          [
+            "6",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "6",
+            "height"
+          ]
+        ],
+        "frames": [
+          [
+            "6",
+            "length"
+          ]
+        ],
+        "steps": [
+          [
+            "8",
+            "steps"
+          ]
+        ],
+        "seed": [
+          [
+            "8",
+            "seed"
+          ]
+        ]
+      },
+      "sizes": {
+        "landscape": [
+          832,
+          480
+        ],
+        "portrait": [
+          480,
+          832
+        ],
+        "square": [
+          624,
+          624
+        ]
+      },
+      "fps": 16,
+      "seconds": {
+        "standard": 4,
+        "choices": [
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "steps": {
+        "standard": 30,
+        "choices": [
+          20,
+          30,
+          50
+        ]
+      },
+      "speed": {
+        "start": 20,
+        "rate": 0.059,
+        "power": 1.6
+      }
+    }
+  ]
+}

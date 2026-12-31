@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Node / UI build deps (keep workspace/ui/dist for no-Node installs, or rebuild via npm)
+workspace/ui/node_modules/
+
+# Local logs, measurements, and private workshop harness metadata
+logs/
+.workshop/
+chats/
+attachments/
+*.db
+*.db-wal
+*.db-shm
+
+# Never publish documents: they may be private
+*.pdf
+
+# Working notes and the development log
+docs/
+
+# The built setup program is attached to a GitHub release, not stored here
+release/
