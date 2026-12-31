@@ -10,7 +10,7 @@ Your chats and files stay on your PC.
 ![A picture made in a chat](pictures/picture.png)
 
 > **Made with AI.** The code, the tests and this page were written by AI assistants, Claude (Anthropic) and Gemini
-> (Google). [altandavazlg](https://github.com/altandavazlg) had the idea, made the decisions and tried the program.
+> (Google, in Antigravity). [altandavazlg](https://github.com/altandavazlg) had the idea, made the decisions and tried the program.
 > It was tested on one PC, and the code has had no
 > independent review.
 
@@ -85,6 +85,14 @@ cd workspace/ui && npm install && npm run build    # the interface
 python build_release.py                            # release/LocalWorkshop8GB-Setup.exe
 python -m unittest discover -s tests               # with the Python that Setup installs, or most tests are skipped
 ```
+
+## Contributors
+
+| Who | What |
+|---|---|
+| [altandavazlg](https://github.com/altandavazlg) | Idea, decisions, trying the program |
+| [Gemini](https://gemini.google.com) in [Google Antigravity](https://antigravity.google) (AI) | Code, reviews, fixes, tests |
+| [Claude](https://claude.com/claude-code) in Claude Code (AI) | Code, reviews, fixes, tests |
 
 ## License
 
