@@ -766,6 +766,27 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         r = await self.http.post("/api/improve", json={"text": "write a poem for me"})
         self.assertEqual(r.json(), {"text": "Write a short poem."})
 
+    async def test_improving_waits_for_the_naming_but_not_for_real_work(self):
+        self.fake.installed.append(catalog.HELPER)
+        self.fake.script[catalog.HELPER] = lambda path, body: "Write a short poem."
+        engine, cid = self.app.state.inner["engine"], await self.new()
+        for key, status in (("name:" + cid, 200), (cid, 409)):
+            held, go = asyncio.Event(), asyncio.Event()
+
+            async def work():
+                async with engine.gpu:
+                    held.set()
+                    await go.wait()
+            engine._start(key, work(), cid)
+            await held.wait()
+            asked = asyncio.create_task(self.http.post("/api/improve", json={"text": "write a poem for me"}))
+            await asyncio.sleep(0.1)
+            self.assertEqual(asked.done(), status == 409)
+            go.set()
+            self.assertEqual((await asked).status_code, status)
+            while engine.busy(key):
+                await asyncio.sleep(0.01)
+
     async def test_unread_file_cannot_be_approved(self):
         cid = await self.new()
         self.app.state.inner["db"].create_file("f", cid, "a.pdf", "pdf", "interrupted")

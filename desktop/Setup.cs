@@ -88,12 +88,23 @@ class Work
         if (!d.Exists) return;
         if ((d.Attributes & FileAttributes.ReparsePoint) == 0)
         {
-            foreach (var f in d.GetFiles())
+            try
             {
-                if (f.IsReadOnly) f.IsReadOnly = false;
-                f.Delete();
+                foreach (var f in d.GetFiles())
+                {
+                    if (f.IsReadOnly) f.IsReadOnly = false;
+                    f.Delete();
+                }
+                foreach (var sub in d.GetDirectories()) Delete(sub.FullName);
             }
-            foreach (var sub in d.GetDirectories()) Delete(sub.FullName);
+            catch (PathTooLongException)  // left by a cancelled installation for AMD cards; rd does not follow links
+            {
+                var rd = new ProcessStartInfo("cmd.exe", "/c rd /s /q \"\\\\?\\" + d.FullName + "\"");
+                rd.UseShellExecute = false;
+                rd.CreateNoWindow = true;
+                using (var p = Process.Start(rd)) p.WaitForExit();
+                return;
+            }
         }
         Directory.Delete(folder, false);
     }
@@ -404,7 +415,7 @@ class SetupWindow : Form
             "Check this computer", () => Check(true), "Cancel", Close);
         if (mode == "")
         {
-            detail.Text = "Needed: an NVIDIA graphics card with 8 GB, 32 GB of memory, and 30 to 80 GB of disk space, "
+            detail.Text = "Needed: an NVIDIA or AMD graphics card with 8 GB, 32 GB of memory, and 30 to 80 GB of disk space, "
                 + "depending on the models.\n\nThe program goes to " + Place.Program
                 + ".\nNo administrator rights are needed, and other programs are not changed.\n\n"
                 + "For the check, the program and a small Python (about 60 MB) are put there.";
@@ -439,6 +450,12 @@ class SetupWindow : Form
         string card = problems.FirstOrDefault(p => p.Contains("graphics card"));
         text.Text = (gpu == null ? "" : gpu["name"] + ". ") + (card != null ? card + "\n" : "") + text.Text;
         if (card != null) text.ForeColor = Look.Bad;
+        if (r.ContainsKey("note") && r["note"] != null) text.Text += "\n" + r["note"];
+        int minH = (int)(44 * body.Width / 650F);
+        int textH = Math.Max(minH, text.GetPreferredSize(new Size(text.Width, 0)).Height + 4);
+        text.Height = textH;
+        body.Top = text.Top + textH + 6;
+        body.Height = main.Parent.Top - body.Top - 8;
         free = Convert.ToDouble(r["disk_free_gb"]);
         var runtime = (Data)Work.Manifest()["runtime"];
         extra = 0;

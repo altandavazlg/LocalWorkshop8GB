@@ -41,9 +41,11 @@ def installed(model):
 
 
 def listing():
+    """What the interface shows. The times were measured on an NVIDIA card and say nothing about AMD."""
     keys = ("id", "kind", "name", "license", "sizes", "fps", "steps", "seconds", "speed",
             "can_edit", "good_for")
-    return [{**{k: m.get(k) for k in keys}, "standard": standard(m["kind"])["id"] == m["id"],
+    return [{**{k: m.get(k) for k in keys}, **({"speed": None} if config.COMFY_AMD else {}),
+             "standard": standard(m["kind"])["id"] == m["id"],
              "installed": installed(m)} for m in MODELS.values()]
 
 
@@ -141,7 +143,7 @@ class Studio:
                 command, cwd=config.COMFY, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
                 env={**os.environ, "HF_HUB_OFFLINE": "1", "PYTHONIOENCODING": "utf-8"})
         processes.tie(self.process)
-        for _ in range(240):
+        for _ in range(600):  # the first start can take minutes, above all on AMD
             if await self._answers():
                 return
             if self.process.poll() is not None:

@@ -60,6 +60,31 @@ export function Update({ update, setUpdate, busy }) {
   );
 }
 
+function Report() {
+  const [problem, setProblem] = useState(null);
+  const save = async () => {
+    setProblem(null);
+    try {
+      const { address } = await api("POST", "/report");
+      const link = document.createElement("a");
+      link.href = address;
+      link.download = "";
+      link.click();
+    } catch (e) {
+      setProblem(e.message);
+    }
+  };
+  return (
+    <section>
+      <h3>Problem report</h3>
+      <p className="row"><button onClick={save}>Save a problem report</button></p>
+      {problem && <p role="alert">{problem}</p>}
+      <small>One ZIP file in your downloads, for the developer: graphics card, speeds, error messages and logs. It contains no
+        chats and no descriptions of pictures. Nothing is sent by itself.</small>
+    </section>
+  );
+}
+
 export default function Settings({ settings, change, update, setUpdate, busy, close }) {
   const box = useRef(null);
   useEffect(() => box.current.showModal(), []);
@@ -81,6 +106,7 @@ export default function Settings({ settings, change, update, setUpdate, busy, cl
         <small>The small jobs are done by {settings.helper}, on this computer.</small>
       </section>
       <Update update={update} setUpdate={setUpdate} busy={busy} />
+      <Report />
     </dialog>
   );
 }

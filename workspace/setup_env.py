@@ -32,7 +32,7 @@ from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parent
 sys.path.insert(0, str(WORKSPACE))
-from app import local_ollama  # noqa: E402
+from app import graphics, local_ollama  # noqa: E402
 
 MANIFEST = Path(os.environ.get("WORKSHOP_MANIFEST", WORKSPACE / "manifest.json"))
 HOME = local_ollama.HOME
@@ -82,17 +82,6 @@ def find_uv():
     places = [shutil.which("uv"), HOME / "tools" / "uv" / "uv.exe",
               Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links/uv.exe"]
     return next((Path(p) for p in places if p and Path(p).is_file()), None)
-
-
-def read_gpu():
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total",
-                              "--format=csv,noheader,nounits"], capture_output=True, text=True,
-                             timeout=15, check=True).stdout
-        name, total = out.strip().splitlines()[0].rsplit(",", 1)
-        return {"name": name.strip(), "total_mb": int(total)}
-    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        return None
 
 
 def numbers(version):
@@ -337,8 +326,112 @@ def comfy_version():
         return None
 
 
+# ComfyUI on AMD cards. Its ready-made package for AMD lacks the RX 6000 cards, so this follows its
+# instructions for a manual installation: the source, and AMD's packages with the part for this chip.
+
+def amd_packages(chip):
+    """The locked list without the packages of other chips."""
+    shared = {"gfx1100": "gfx110x", "gfx1101": "gfx110x", "gfx1102": "gfx110x",
+              "gfx1200": "gfx12-0", "gfx1201": "gfx12-0"}.get(chip)
+    lines, keep = [], True
+    for line in (WORKSPACE / "app" / "requirements-amd.txt").read_text("utf-8").splitlines():
+        if name := re.match(r"([a-z0-9][a-z0-9.-]*)==", line):
+            other = re.search(r"-device-(gfx.+)$", name.group(1))
+            keep = not other or other.group(1) in (chip, shared)
+        if keep:
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def split_packages(text, name):
+    """Two lists: everything but one package, and that package."""
+    rest, one, here = [], [], False
+    for line in text.splitlines():
+        if re.match(r"[a-z0-9]", line):
+            here = line.startswith(name + "==")
+        (one if here else rest).append(line)
+    return "\n".join(rest) + "\n", "\n".join(one) + "\n"
+
+
+def remove_long_paths(folder, limit=240):
+    """Copies of licenses deep inside PyTorch. Windows' usual functions could not delete them later, so
+    uninstalling would fail."""
+    for place, _, files in os.walk("\\\\?\\" + str(folder.resolve())):
+        for name in files:
+            path = os.path.join(place, name)
+            if len(path) - 4 > limit and "dist-info" in path:
+                os.unlink(path)
+                here = place
+                while len(here) - 4 > limit - 60 and not os.listdir(here):
+                    os.rmdir(here)
+                    here = os.path.dirname(here)
+
+
+def amd_stamp(wanted, chip):
+    return f"{wanted['version']} {chip} {hashlib.sha256(amd_packages(chip).encode()).hexdigest()}"
+
+
+def comfy_ready(runtime, gpu):
+    """Is the right ComfyUI for this graphics card installed?"""
+    ready = HOME / "comfyui" / "amd" / "ready.txt"
+    if gpu and gpu["maker"] == "amd":
+        return bool(gpu["chip"]) and ready.is_file() and (
+            ready.read_text("utf-8") == amd_stamp(runtime["comfyui_amd"], gpu["chip"]))
+    return not ready.is_file() and comfy_version() == runtime["comfyui"]["version"]
+
+
+def install_comfyui_amd(wanted, chip, python_version):
+    home, uv = HOME / "comfyui" / "amd", find_uv()
+    if not uv:
+        raise SetupError("uv is missing. Install it with: winget install --id astral-sh.uv -e")
+    print(f"ComfyUI {wanted['version']} for AMD ({chip}): installing")
+    ready = home / "ready.txt"
+    ready.unlink(missing_ok=True)
+    archive = HOME / "downloads" / f"comfyui-{wanted['version']}.zip"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    if not archive.exists() or sha256(archive) != wanted["sha256"]:
+        download(wanted["url"], archive, wanted["sha256"])
+    new = home / "new"
+    shutil.rmtree(new, ignore_errors=True)
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(new)
+    source = next(new.iterdir())
+    if not (source / "main.py").is_file():
+        raise SetupError("The ComfyUI archive has an unknown layout")
+    shutil.rmtree(home / "ComfyUI", ignore_errors=True)
+    source.replace(home / "ComfyUI")
+    shutil.rmtree(new, ignore_errors=True)
+    env, folder = uv_env(), home / "env"
+    python = folder / "Scripts" / "python.exe"
+    print("  Packages from AMD and others, about 2 GB. This takes a while")
+    if run([str(uv), "venv", "--clear", "--seed", "--python", python_version, str(folder)], env=env):
+        raise SetupError("Python could not be installed. Is the internet connection working?")
+    # uv can handle paths of more than 260 characters, which PyTorch has with a long user name. But uv 0.14
+    # refuses one package of AMD ("amdclang++" as the name of a tool), so pip installs that one.
+    most, one = split_packages(amd_packages(chip), "rocm-sdk-core")
+    # Only finished packages with the listed checksum. "rocm" is AMD's small connecting package, which
+    # exists only as source.
+    for name, text, tool in (
+            ("packages.txt", most, [str(uv), "pip", "install", "--python", str(python), "--no-cache",
+                                    "--no-binary", "rocm", "--index", wanted["packages"],
+                                    "--default-index", "https://pypi.org/simple"]),
+            ("package-pip.txt", one, [str(python), "-I", "-m", "pip", "install", "--no-input",
+                                      "--disable-pip-version-check", "--no-cache-dir",
+                                      "--progress-bar", "off", "--index-url", wanted["packages"]])):
+        listed = home / name
+        listed.write_text(text, encoding="utf-8")
+        failed = run([*tool, "--require-hashes", "--no-deps", "--only-binary", ":all:", "-r", str(listed)], env=env)
+        remove_long_paths(folder)
+        if failed:
+            raise SetupError("The packages for AMD cards could not be installed. Details are in "
+                             f"{HOME / 'logs' / 'setup.log'}")
+    ready.write_text(amd_stamp(wanted, chip), encoding="utf-8")
+    archive.unlink()
+
+
 def install_comfyui(wanted):
     have, home = comfy_version(), HOME / "comfyui"
+    (home / "amd" / "ready.txt").unlink(missing_ok=True)  # the card was changed
     if have == wanted["version"]:
         return
     print(f"ComfyUI {wanted['version']}: installing")
@@ -429,13 +522,16 @@ def env_ready(name):
         [str(python), "-I", "-c", ENVS[name][1]], capture_output=True).returncode == 0
 
 
+def uv_env():
+    return {**os.environ, "UV_PYTHON_INSTALL_DIR": str(HOME / "tools" / "python"),
+            "UV_CACHE_DIR": str(HOME / "tools" / "uv-cache")}
+
+
 def install_env(name, python_version):
     uv, folder = find_uv(), HOME / name / "env"
     if not uv:
         raise SetupError("uv is missing. Install it with: winget install --id astral-sh.uv -e")
-    tools = HOME / "tools"
-    env = {**os.environ, "UV_PYTHON_INSTALL_DIR": str(tools / "python"),
-           "UV_CACHE_DIR": str(tools / "uv-cache")}
+    env = uv_env()
     print(f"Python environment for the {name} part: installing")
     python = env_python(name)
     if not python.is_file():
@@ -458,7 +554,7 @@ def prepare_pdf():
 # check
 
 def check(manifest, media=True):
-    app, gpu = manifest["app"], read_gpu()
+    app, gpu, note = manifest["app"], graphics.read(), None
     exe, version = local_ollama.find(), local_ollama.version()
     free = round(shutil.disk_usage(HOME if HOME.exists() else Path.home()).free / 1e9, 1)
     envs = {name: env_ready(name) for name in ENVS}
@@ -469,26 +565,34 @@ def check(manifest, media=True):
               for m in manifest["models"]]
     problems = []
     if not gpu:
-        problems.append("No NVIDIA graphics card was found. The program needs one.")
+        problems.append("No NVIDIA or AMD graphics card was found. The program needs one.")
     elif gpu["total_mb"] < app["min_vram_gb"] * 1024 * 0.95:
         problems.append(f"The graphics card has {gpu['total_mb']} MB. The program was made for "
                         f"{app['min_vram_gb']} GB and may be slow or fail.")
+    if gpu and gpu["maker"] == "amd":
+        note = "AMD cards are new in this program and still being tested."
+        if not gpu["chip"]:
+            media = False
+            note += " Pictures and videos need an RX 6000, 7000 or 9000 card, so only chat may work here."
     if trouble := ollama_problem(manifest, version):
         problems.append(f"{trouble}. Run: setup_workshop.cmd --install")
     problems += [f"The Python environment for the {n} part is missing. Run: setup_workshop.cmd "
                  "--install" for n, ok in envs.items() if not ok]
     if not (WORKSPACE / "ui" / "dist" / "index.html").is_file():
         problems.append("The interface (workspace/ui/dist) is missing. Download the program again.")
-    comfy = comfy_version()
+    comfy_key = "comfyui_amd" if gpu and gpu["maker"] == "amd" else "comfyui"
+    wanted = manifest["runtime"][comfy_key]["version"]
+    comfy = wanted if comfy_ready(manifest["runtime"], gpu) else None
     note_media(manifest)
     pictures = [{"id": m["id"], "name": m["name"], "optional": m.get("optional", False) or not media,
-                 "default_install": bool(m.get("default_install", not m.get("optional"))),
+                 "default_install": media and bool(m.get("default_install", not m.get("optional"))),
                  "download_gb": m["download_gb"], "good_for": m["good_for"], "license": m["license"],
                  "kind": m["kind"], "state": media_state(m)} for m in manifest["media_models"]]
-    wanted = manifest["runtime"]["comfyui"]["version"]
-    if media and comfy != wanted:
+    if media and not comfy:
+        other = comfy_version()
         problems.append(f"ComfyUI {wanted} for pictures and videos is missing"
-                        + (f" (found {comfy})" if comfy else "") + ". Run: setup_workshop.cmd --install")
+                        + (f" (found {other})" if other and other != wanted else "")
+                        + ". Run: setup_workshop.cmd --install")
     absent = [m for m in models + pictures if m["state"].startswith("missing") and not m["optional"]]
     if absent:
         need = sum(m["download_gb"] for m in absent)
@@ -499,7 +603,7 @@ def check(manifest, media=True):
     return {"version": app["version"], "windows": platform.platform(), "gpu": gpu,
             "disk_free_gb": free, "ollama": version or ("installed" if exe else None),
             "environments": envs, "comfyui": comfy, "models": models,
-            "media": pictures, "problems": problems, "ready": not problems}
+            "media": pictures, "problems": problems, "note": note, "ready": not problems}
 
 
 def show(report):
@@ -516,6 +620,8 @@ def show(report):
         tag = (" (optional, selected by default)" if m["optional"] and m.get("default_install")
                else " (optional)" if m["optional"] else "")
         print(f"    {m['name']}{tag}: {m['state']}")
+    if report["note"]:
+        print(f"\n{report['note']}")
     if report["problems"]:
         print("\nTo do:")
         for p in report["problems"]:
@@ -536,8 +642,16 @@ def steps(manifest, models, pictures, basics):
                         prepare_pdf()
                 todo.append((f"Python packages, {'program' if name == 'app' else 'PDF reader'}", make))
     todo += [(m["name"], lambda m=m: install_model(m)) for m in models if model_state(m) != "installed"]
-    if pictures and comfy_version() != runtime["comfyui"]["version"]:
-        todo.append(("ComfyUI", lambda: install_comfyui(runtime["comfyui"])))
+    gpu = graphics.read() if pictures else None
+    if pictures and not comfy_ready(runtime, gpu):
+        if not gpu or gpu["maker"] != "amd":
+            todo.append(("ComfyUI", lambda: install_comfyui(runtime["comfyui"])))
+        elif gpu["chip"]:
+            todo.append(("ComfyUI for AMD", lambda: install_comfyui_amd(
+                runtime["comfyui_amd"], gpu["chip"], runtime["python_version"])))
+        else:
+            raise SetupError(f"Pictures and videos do not work with this card ({gpu['name']}). "
+                             "Go back and untick them. Chat may work.")
     todo += [(m["name"], lambda m=m: install_media(m)) for m in pictures
              if media_state(m) != "installed"]
     return todo

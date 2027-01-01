@@ -2,7 +2,7 @@
   "schema_version": 1,
   "app": {
     "name": "Local AI Workshop",
-    "version": "1.1.0",
+    "version": "1.1.90",
     "github_repo": "altandavazlg/LocalWorkshop8GB",
     "planned_github_repo": "LocalWorkshop8GB",
     "github_branch": "main",
@@ -29,6 +29,13 @@
       "sha256": "ee186ed7678eba4ce4afde6c1d4c0ff8eff708043fa7bf926c2bdb28e7b59f1d",
       "download_gb": 2.0,
       "size_gb": 4.6
+    },
+    "comfyui_amd": {
+      "version": "0.50.0",
+      "url": "https://github.com/Comfy-Org/ComfyUI/archive/908b255d84823bcd8449ce149bdd1ef3706a6490.zip",
+      "sha256": "27157c9600699b0f4e23771d214fb166f764169f20cd6beb1e9a9f336e57d8a9",
+      "packages": "https://stable.repo.amd.com/rocm/whl-next/",
+      "download_gb": 2.0
     },
     "ollama": {
       "version": "0.40.25",

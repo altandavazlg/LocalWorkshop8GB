@@ -76,6 +76,10 @@ class Engine:
     def busy(self, key):
         return key in self.tasks
 
+    def only_naming(self):
+        """Nothing runs but the naming of a chat, which nobody sees and which is soon over."""
+        return bool(self.tasks) and all(key.startswith("name:") for key in self.tasks)
+
     def _start(self, key, work, cid):
         if key in self.tasks:
             raise Busy()

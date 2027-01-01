@@ -42,7 +42,8 @@ class ManifestTests(unittest.TestCase):
                 self.assertGreater(f["bytes"], 10**6)
             self.assertTrue((WORKSPACE / "workflows" / m["workflow"]).is_file())
             self.assertIn(m["steps"]["standard"], m["steps"]["choices"])
-        self.assertRegex(MANIFEST["runtime"]["comfyui"]["sha256"], r"^[0-9a-f]{64}$")
+        for part in ("comfyui", "comfyui_amd", "ollama", "uv"):
+            self.assertRegex(MANIFEST["runtime"][part]["sha256"], r"^[0-9a-f]{64}$")
         roles = MANIFEST["roles"]
         for role in ("main", "critic", "closer", "brief_reader"):
             self.assertIn(roles[role], ids)

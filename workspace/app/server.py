@@ -14,9 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from stage0 import system
-from stage0.clients import Stage0Error
 
-from . import catalog, config, media, prompts, search, updater
+from . import catalog, config, graphics, media, prompts, report, search, updater
 from .db import DB, new_id
 from .engine import PDF_READERS, Busy, Engine
 from .ollama import ModelError, Ollama
@@ -124,7 +123,7 @@ class PageText(BaseModel):
     text: str = Field(max_length=200_000)
 
 
-def create_app(ollama=None, data=None, read_gpu=system.read_gpu, studio=None):
+def create_app(ollama=None, data=None, read_gpu=graphics.read, studio=None):
     data = data or config.DATA
     data.mkdir(parents=True, exist_ok=True)
     state = {}
@@ -225,10 +224,7 @@ def create_app(ollama=None, data=None, read_gpu=system.read_gpu, studio=None):
     async def status():
         when, gpu = state["gpu"]
         if time.monotonic() - when > 2:
-            try:
-                gpu = await asyncio.to_thread(read_gpu)
-            except Stage0Error:
-                gpu = None
+            gpu = await asyncio.to_thread(read_gpu)
             state["gpu"] = (time.monotonic(), gpu)
         out = {"gpu": gpu, "ram": system.ram_mb(), "ollama": None, "loaded": [],
                "working": bool(engine().tasks), "studio": engine().studio.loaded,
@@ -287,7 +283,7 @@ def create_app(ollama=None, data=None, read_gpu=system.read_gpu, studio=None):
     @app.post("/api/improve")
     async def improve(body: Prompt):
         """A clearer version of a prompt that has not been sent yet. null if it needs no change."""
-        if engine().gpu.locked():
+        if engine().gpu.locked() and not engine().only_naming():
             raise Busy()
         if not await engine().helper_ready():
             raise ModelError(f"{catalog.name(catalog.HELPER)} is needed for this. Install it with "
@@ -356,10 +352,25 @@ def create_app(ollama=None, data=None, read_gpu=system.read_gpu, studio=None):
         path = await engine().export(chat(cid)["id"], body.format)
         return {"address": f"/api/exports/{path.name}?name={quote(conversation(cid)['title'])}"}
 
+    @app.post("/api/report")
+    async def problem_report():
+        """Technical details for the developer, without anything the user wrote."""
+        folder = engine().exports_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            text_models = await catalog.listing(state["ollama"])
+        except ModelError:
+            text_models = []
+        facts = {**await status(), "models": [
+            m["name"] for m in [*text_models, *media.listing()] if m["installed"]]}
+        path = folder / f"{new_id()}{new_id()}.zip"
+        await asyncio.to_thread(report.write, path, db(), facts)
+        return {"address": f"/api/exports/{path.name}?name=Workshop%20report"}
+
     @app.get("/api/exports/{file_name}")
     async def exported(file_name: str, name: str = ""):
         path = engine().exports_dir / file_name
-        if not re.fullmatch(r"[0-9a-f]{32}\.(docx|pdf)", file_name) or not path.is_file():
+        if not re.fullmatch(r"[0-9a-f]{32}\.(docx|pdf|zip)", file_name) or not path.is_file():
             raise HTTPException(404, "This file does not exist any more. Export it again.")
         words = " ".join(re.sub(r'[\x00-\x1f<>:"/\\|?*]', " ", name).split())[:80].rstrip(". ")
         return FileResponse(path, media_type="application/octet-stream",
